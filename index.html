@@ -1,0 +1,415 @@
+<!--
+╔══════════════════════════════════════════════════════════╗
+║  "Кухня Амирхана" — браузерная 2D-игра                 ║
+║  Автор: Джамурзаев Мансур                               ║
+║  Игра создана с помощью DeepSeek                        ║
+║  Версия: 2.0 (много ингредиентов, последовательность,   ║
+║  повар пробует, исправлено залипание ложки)             ║
+║  Описание: Игрок управляет ложкой (мышью), находит      ║
+║  нужные ингредиенты среди множества и добавляет их      ║
+║  в вок в правильном порядке. Повар Амирхан пробует      ║
+║  блюдо и оценивает. 15 уровней, сохранение прогресса.   ║
+╚══════════════════════════════════════════════════════════╝
+-->
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Кухня Амирхана — Китайская кухня</title>
+    <style>
+        :root {
+            --red: #c41e3a;
+            --dark-red: #8b0000;
+            --gold: #d4a017;
+            --light-gold: #f0c75e;
+            --dark: #2c1810;
+            --cream: #fdf5e6;
+            --wood: #5c3a21;
+            --jade: #2e8b57;
+        }
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            width: 100vw; height: 100vh; overflow: hidden;
+            font-family: 'Georgia', 'Times New Roman', serif;
+            background: linear-gradient(180deg, #1a0a00 0%, #3e1f0d 30%, #5c2e0a 60%, #2c1810 100%);
+            display: flex; justify-content: center; align-items: center;
+            user-select: none; -webkit-user-select: none; cursor: default;
+        }
+        #game-container {
+            position: relative; width: 960px; height: 640px; max-width: 100vw; max-height: 100vh;
+            aspect-ratio: 3/2; border: 6px solid var(--gold); border-radius: 12px;
+            box-shadow: 0 0 40px rgba(212,160,23,0.5), 0 0 80px rgba(180,30,30,0.3), inset 0 0 20px rgba(0,0,0,0.4);
+            overflow: hidden; background: #1a0a00;
+        }
+        canvas { display: block; width: 100%; height: 100%; position: absolute; top: 0; left: 0; z-index: 1; }
+        .overlay {
+            position: absolute; top: 0; left: 0; width: 100%; height: 100%; z-index: 10;
+            display: flex; flex-direction: column; justify-content: center; align-items: center; pointer-events: none;
+        }
+        .overlay.active { pointer-events: auto; } .overlay.hidden { display: none; }
+        .lantern-left, .lantern-right {
+            position: absolute; top: -10px; width: 40px; height: 70px; z-index: 11;
+            animation: lanternSwing 3s ease-in-out infinite; pointer-events: none;
+        }
+        .lantern-left { left: 30px; } .lantern-right { right: 30px; animation-delay: 1.5s; }
+        @keyframes lanternSwing { 0%,100%{transform:rotate(-3deg);} 50%{transform:rotate(3deg);} }
+        .menu-btn {
+            display: inline-block; padding: 14px 48px; margin: 10px; font-size: 22px;
+            font-family: inherit; font-weight: bold; letter-spacing: 3px; color: var(--light-gold);
+            background: linear-gradient(180deg, #c41e3a 0%, #8b0000 100%);
+            border: 3px solid var(--gold); border-radius: 8px; cursor: pointer;
+            text-shadow: 1px 1px 2px rgba(0,0,0,0.6);
+            box-shadow: 0 6px 20px rgba(0,0,0,0.5), 0 2px 4px rgba(255,215,0,0.3);
+            transition: all 0.2s; min-width: 200px; text-align: center;
+        }
+        .menu-btn:hover { transform: translateY(-3px); color: #fff; border-color: #ffe066; }
+        .menu-btn:active { transform: translateY(0); }
+        .menu-btn.small { padding: 8px 24px; font-size: 16px; letter-spacing: 1px; min-width: 120px; }
+        .title { font-size: 42px; font-weight: bold; color: var(--light-gold); text-shadow: 3px 3px 6px rgba(0,0,0,0.8); letter-spacing: 5px; margin-bottom: 20px; pointer-events: none; }
+        .subtitle { font-size: 18px; color: #e8c860; letter-spacing: 2px; margin-bottom: 30px; pointer-events: none; }
+        .level-grid { display: grid; grid-template-columns: repeat(5,1fr); gap: 12px; max-width: 700px; padding: 10px; }
+        .level-cell { width: 100%; aspect-ratio: 1; border-radius: 10px; cursor: pointer; font-weight: bold; font-size: 14px; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; transition: all 0.2s; border: 2px solid #555; background: #3a1a0a; color: #999; padding: 4px; }
+        .level-cell.unlocked { background: linear-gradient(180deg, #6b2a1a 0%, #4a1508 100%); border-color: var(--gold); color: var(--light-gold); cursor: pointer; }
+        .level-cell.unlocked:hover { transform: scale(1.08); border-color: #ffe066; }
+        .level-cell.completed { background: linear-gradient(180deg, #2d6b3f 0%, #1a4a28 100%); border-color: #5cbf7a; color: #c8f0d0; }
+        .settings-panel { background: rgba(30,10,0,0.95); border: 3px solid var(--gold); border-radius: 16px; padding: 30px 40px; text-align: center; color: var(--light-gold); }
+        .toggle-option { padding: 8px 20px; border-radius: 20px; cursor: pointer; border: 2px solid #555; background: #2a1a0a; color: #aaa; font-size: 14px; }
+        .toggle-option.active { background: var(--red); border-color: var(--gold); color: #fff; }
+        #game-hud { position: absolute; top: 8px; left: 0; width: 100%; z-index: 15; display: flex; justify-content: space-between; padding: 0 16px; pointer-events: none; }
+        #game-hud .hud-item { pointer-events: auto; color: var(--light-gold); font-size: 16px; font-weight: bold; }
+        #btn-done, #btn-recipe, #btn-undo { pointer-events: auto; padding: 7px 18px; font-size: 14px; font-weight: bold; border-radius: 6px; cursor: pointer; border: 2px solid var(--gold); }
+        #btn-done { background: var(--red); color:#fff; } #btn-done:hover { border-color: #ffe066; }
+        #btn-recipe { background: #3a6b8a; color:#fff; border-color:#7ab0d0; } #btn-recipe:hover { border-color:#a0d0f0; }
+        #btn-undo { background: #6b5a3a; color:#fff; border-color:#c4a882; } #btn-undo:hover { border-color:#e0c8a0; }
+        #recipe-hint { position: absolute; top: 50px; left: 50%; transform: translateX(-50%); background: rgba(0,0,0,0.9); border: 2px solid var(--gold); border-radius: 10px; padding: 12px 18px; color:#fff; font-size:14px; z-index:20; display:none; pointer-events:none; text-align:center; white-space:nowrap; }
+        #recipe-hint.visible { display:block; }
+        @media (max-width: 600px) { .title { font-size: 24px; } .menu-btn { padding: 10px 24px; font-size: 16px; min-width: 140px; } .level-grid { grid-template-columns: repeat(3,1fr); } }
+    </style>
+</head>
+<body>
+<div id="game-container">
+    <canvas id="gameCanvas"></canvas>
+    <svg class="lantern-left" viewBox="0 0 40 70"><ellipse cx="20" cy="35" rx="14" ry="22" fill="#c41e3a" stroke="#d4a017" stroke-width="2"/><rect x="17" y="12" width="6" height="8" fill="#d4a017" rx="2"/></svg>
+    <svg class="lantern-right" viewBox="0 0 40 70"><ellipse cx="20" cy="35" rx="14" ry="22" fill="#c41e3a" stroke="#d4a017" stroke-width="2"/><rect x="17" y="12" width="6" height="8" fill="#d4a017" rx="2"/></svg>
+
+    <div id="menu-overlay" class="overlay active">
+        <div class="title">🏮 Кухня Амирхана 🏮</div>
+        <div class="subtitle">Китайская национальная кухня</div>
+        <button class="menu-btn" id="btn-play">🥢 Играть</button>
+        <button class="menu-btn" id="btn-settings">⚙️ Настройки</button>
+        <button class="menu-btn" id="btn-creators">👨‍🍳 Создатели</button>
+    </div>
+    <div id="levels-overlay" class="overlay hidden">
+        <div class="title" style="font-size:30px;">Выбор блюда</div>
+        <div class="level-grid" id="level-grid"></div>
+        <div style="margin-top:12px;color:#e8c860;font-size:14px;" id="score-display">⭐ Очки: 0</div>
+        <button class="menu-btn small" id="btn-back-menu" style="margin-top:10px;">↩ Назад</button>
+    </div>
+    <div id="settings-overlay" class="overlay hidden">
+        <div class="settings-panel">
+            <div class="title" style="font-size:26px;">⚙️ Настройки</div>
+            <label for="volume-slider">🔊 Громкость</label>
+            <input type="range" id="volume-slider" min="0" max="100" value="70">
+            <span id="volume-value">70%</span>
+            <label>🎯 Режим</label>
+            <div><span class="toggle-option active" data-diff="normal" id="diff-normal">Обычный</span>
+                 <span class="toggle-option" data-diff="relaxed" id="diff-relaxed">Спокойный</span></div>
+            <p style="font-size:12px;color:#aaa;">В спокойном режиме нет таймера</p>
+            <button class="menu-btn small" id="btn-save-settings">💾 Сохранить</button>
+        </div>
+    </div>
+    <div id="creators-overlay" class="overlay hidden">
+        <div style="background:rgba(30,10,0,0.95);border:3px solid var(--gold);border-radius:16px;padding:30px 40px;text-align:center;color:var(--light-gold);">
+            <div class="title" style="font-size:26px;">👨‍🍳 Создатели</div>
+            <div style="font-size:28px;font-weight:bold;color:#fff;">Джамурзаев Мансур</div>
+            <div style="font-size:14px;color:#c8a860;">Игра создана с помощью DeepSeek</div>
+            <button class="menu-btn small" id="btn-back-creators" style="margin-top:14px;">↩ Назад</button>
+        </div>
+    </div>
+    <div id="game-hud" style="display:none;">
+        <span class="hud-item" id="hud-level-name">Уровень 1</span>
+        <span class="hud-item" id="hud-timer"></span>
+        <span class="hud-item">
+            <button id="btn-undo">↩ Отменить</button>
+            <button id="btn-recipe">📖 Рецепт</button>
+            <button id="btn-done">✅ Готово</button>
+        </span>
+    </div>
+    <div id="recipe-hint"></div>
+</div>
+
+<script>
+(function() {
+    const canvas = document.getElementById('gameCanvas');
+    const ctx = canvas.getContext('2d');
+    const GAME_W = 960, GAME_H = 640;
+
+    const STATE = { MENU:'menu', LEVEL_SELECT:'levelSelect', SETTINGS:'settings', CREDITS:'credits', PLAYING:'playing', CHECKING:'checking', SUCCESS:'success', FAIL:'fail' };
+
+    const INGREDIENTS = {
+        rice:{name:'Рис',emoji:'🍚',color:'#f5f5dc'}, egg:{name:'Яйцо',emoji:'🥚',color:'#ffecd2'},
+        shrimp:{name:'Креветка',emoji:'🦐',color:'#ff8c69'}, green_onion:{name:'Зелёный лук',emoji:'🟢',color:'#90ee90'},
+        soy_sauce:{name:'Соевый соус',emoji:'🏺',color:'#3b1c0a'}, flour:{name:'Мука',emoji:'🌾',color:'#f5deb3'},
+        pork:{name:'Свинина',emoji:'🥩',color:'#cd5c5c'}, cabbage:{name:'Капуста',emoji:'🥬',color:'#7cb342'},
+        ginger:{name:'Имбирь',emoji:'🫚',color:'#daa520'}, duck:{name:'Утка',emoji:'🦆',color:'#8b4513'},
+        hoisin:{name:'Соус Хойсин',emoji:'🫙',color:'#4a1806'}, cucumber:{name:'Огурец',emoji:'🥒',color:'#558b2f'},
+        chicken:{name:'Курица',emoji:'🍗',color:'#d2a679'}, peanuts:{name:'Арахис',emoji:'🥜',color:'#d2b48c'},
+        chili:{name:'Чили',emoji:'🌶️',color:'#ff4444'}, garlic:{name:'Чеснок',emoji:'🧄',color:'#f5f5dc'},
+        tofu:{name:'Тофу',emoji:'⬜',color:'#fffef0'}, sichuan_pepper:{name:'Сычуаньский перец',emoji:'⚫',color:'#8b0000'},
+        noodles:{name:'Лапша',emoji:'🍜',color:'#f4c430'}, carrot:{name:'Морковь',emoji:'🥕',color:'#ff8c00'},
+        rice_paper:{name:'Рисовая бумага',emoji:'📄',color:'#fffef5'}, lettuce:{name:'Салат',emoji:'🥗',color:'#90ee90'},
+        mint:{name:'Мята',emoji:'🌿',color:'#3cb371'}, vermicelli:{name:'Вермишель',emoji:'🍝',color:'#f5deb3'},
+        pineapple:{name:'Ананас',emoji:'🍍',color:'#ffd700'}, bell_pepper:{name:'Болгарский перец',emoji:'🫑',color:'#ff6347'},
+        vinegar:{name:'Уксус',emoji:'🍶',color:'#d4c5a9'}, sugar:{name:'Сахар',emoji:'🍬',color:'#ffffff'},
+        broth:{name:'Бульон',emoji:'🍲',color:'#daa520'}, beef:{name:'Говядина',emoji:'🥩',color:'#8b0000'},
+        mushrooms:{name:'Грибы',emoji:'🍄',color:'#d2b48c'}, greens:{name:'Зелень',emoji:'🥬',color:'#228b22'},
+        bamboo:{name:'Бамбук',emoji:'🎋',color:'#c4a35a'}, wonton_wrapper:{name:'Тесто для вонтон',emoji:'🟨',color:'#f5deb3'},
+        ham:{name:'Ветчина',emoji:'🍖',color:'#cd5c5c'}, peas:{name:'Горошек',emoji:'🟢',color:'#32cd32'},
+        butter:{name:'Масло',emoji:'🧈',color:'#fffacd'}, lemon:{name:'Лимон',emoji:'🍋',color:'#ffff00'},
+        parsley:{name:'Петрушка',emoji:'🌿',color:'#006400'}, milk:{name:'Молоко',emoji:'🥛',color:'#fffef5'},
+        cornstarch:{name:'Крахмал',emoji:'⬜',color:'#fffef0'}, chili_paste:{name:'Чили паста',emoji:'🫕',color:'#cc0000'},
+        vanilla_extract:{name:'Ваниль',emoji:'🌼',color:'#f5e6ca'}
+    };
+
+    const levels = [
+        { id:1, name:'Жареный рис по-янчжоуски', recipe:['rice','egg','shrimp','green_onion'], distractors:['soy_sauce','carrot','peas','garlic'], time:0 },
+        { id:2, name:'Пельмени цзяоцзы', recipe:['flour','pork','cabbage','ginger'], distractors:['green_onion','soy_sauce','mushrooms','chili'], time:0 },
+        { id:3, name:'Утка по-пекински', recipe:['duck','hoisin','cucumber','green_onion'], distractors:['flour','soy_sauce','ginger','lettuce'], time:0 },
+        { id:4, name:'Курица гунбао', recipe:['chicken','peanuts','chili','garlic'], distractors:['soy_sauce','bell_pepper','green_onion','carrot'], time:0 },
+        { id:5, name:'Тофу мапо', recipe:['tofu','pork','chili_paste','sichuan_pepper'], distractors:['soy_sauce','green_onion','garlic','ginger'], time:0 },
+        { id:6, name:'Лапша чоу мейн', recipe:['noodles','chicken','cabbage','carrot','soy_sauce'], distractors:['peas','garlic','green_onion','mushrooms','bell_pepper'], time:0 },
+        { id:7, name:'Спринг-роллы', recipe:['rice_paper','shrimp','lettuce','mint','vermicelli'], distractors:['cucumber','carrot','peanuts','soy_sauce','chili'], time:0 },
+        { id:8, name:'Кисло-сладкая свинина', recipe:['pork','pineapple','bell_pepper','vinegar','sugar'], distractors:['carrot','soy_sauce','garlic','ginger','chili'], time:0 },
+        { id:9, name:'Хого', recipe:['broth','beef','tofu','mushrooms','greens'], distractors:['noodles','shrimp','cabbage','soy_sauce','garlic'], time:0 },
+        { id:10, name:'Димсамы', recipe:['flour','shrimp','pork','bamboo','mushrooms'], distractors:['ginger','soy_sauce','green_onion','cabbage','carrot'], time:0 },
+        { id:11, name:'Суп вонтон', recipe:['wonton_wrapper','pork','shrimp','broth','green_onion'], distractors:['garlic','soy_sauce','mushrooms','ginger','carrot','peas'], time:50 },
+        { id:12, name:'Яичные тарты', recipe:['flour','egg','sugar','milk','butter'], distractors:['cornstarch','vanilla_extract','lemon','soy_sauce','green_onion','carrot'], time:45 },
+        { id:13, name:'Чау фаан', recipe:['rice','egg','ham','peas','soy_sauce','green_onion'], distractors:['carrot','shrimp','garlic','chili','cabbage','ginger'], time:55 },
+        { id:14, name:'Креветки с чесноком', recipe:['shrimp','garlic','butter','lemon','parsley'], distractors:['chili','soy_sauce','green_onion','bell_pepper','cucumber','flour'], time:40 },
+        { id:15, name:'Жареное молоко', recipe:['milk','cornstarch','sugar','flour','egg'], distractors:['butter','vanilla_extract','lemon','soy_sauce','carrot','green_onion','chili'], time:50 }
+    ];
+
+    let audioCtx=null, masterGain=null, audioVolume=0.7;
+    function initAudio(){ if(!audioCtx){ audioCtx=new(window.AudioContext||window.webkitAudioContext)(); masterGain=audioCtx.createGain(); masterGain.connect(audioCtx.destination); masterGain.gain.value=audioVolume; } if(audioCtx.state==='suspended') audioCtx.resume(); }
+    function playBeep(f,d,t='sine',v=0.3){ if(!audioCtx)return; const o=audioCtx.createOscillator(),g=audioCtx.createGain(); o.type=t; o.frequency.value=f; g.gain.setValueAtTime(v*audioVolume,audioCtx.currentTime); g.gain.exponentialRampToValueAtTime(0.001,audioCtx.currentTime+d); o.connect(g); g.connect(masterGain); o.start(); o.stop(audioCtx.currentTime+d); }
+    function playPickup(){ playBeep(600,0.1,'sine',0.25); playBeep(800,0.08,'sine',0.15); }
+    function playDrop(){ playBeep(150,0.2,'triangle',0.35); playBeep(80,0.25,'triangle',0.2); }
+    function playSuccess(){[523,659,784,1047].forEach((f,i)=>setTimeout(()=>playBeep(f,0.25,'sine',0.3),i*120));}
+    function playFail(){ playBeep(200,0.4,'sawtooth',0.25); playBeep(120,0.5,'sawtooth',0.2); }
+    function playSizzle(){ if(!audioCtx)return; const s=audioCtx.sampleRate*0.3,b=audioCtx.createBuffer(1,s,audioCtx.sampleRate),d=b.getChannelData(0); for(let i=0;i<s;i++) d[i]=(Math.random()*2-1)*Math.exp(-i/(audioCtx.sampleRate*0.08)); const src=audioCtx.createBufferSource(); src.buffer=b; const flt=audioCtx.createBiquadFilter(); flt.type='bandpass'; flt.frequency.value=3000; flt.Q.value=0.5; const gn=audioCtx.createGain(); gn.gain.value=0.08*audioVolume; src.connect(flt); flt.connect(gn); gn.connect(masterGain); src.start(); }
+
+    const STORAGE_KEY='amirhan_kitchen_save';
+    function getSaveData(){ try{ const r=localStorage.getItem(STORAGE_KEY); if(r) return JSON.parse(r); }catch(e){} return {unlockedLevels:[1],completedLevels:[],totalScore:0,volume:70,difficulty:'normal'}; }
+    function saveData(d){ try{ localStorage.setItem(STORAGE_KEY,JSON.stringify(d)); }catch(e){} }
+    let saveDataObj=getSaveData(); audioVolume=saveDataObj.volume/100;
+    function isLevelUnlocked(id){ return saveDataObj.unlockedLevels.includes(id); }
+    function isLevelCompleted(id){ return saveDataObj.completedLevels.includes(id); }
+    function unlockLevel(id){ if(!saveDataObj.unlockedLevels.includes(id)){ saveDataObj.unlockedLevels.push(id); saveData(saveDataObj); } }
+    function completeLevel(id,score){ if(!saveDataObj.completedLevels.includes(id)) saveDataObj.completedLevels.push(id); saveDataObj.totalScore+=score; if(id<15) unlockLevel(id+1); saveData(saveDataObj); }
+
+    let gameState=STATE.MENU, currentLevel=null, availableIngredients=[], wokContents=[];
+    let ladleX=GAME_W/2, ladleY=GAME_H/2, targetLadleX=GAME_W/2, targetLadleY=GAME_H/2;
+    let carriedIngredient=null, mouseDown=false;
+    let particles=[], amirhanX=GAME_W+100, amirhanTargetX=GAME_W+100, amirhanState='idle', amirhanAnimTimer=0, checkResult=null;
+    let levelTimer=0, levelTimeLeft=0, timerInterval=null, recipeHintVisible=false;
+    let tastingText="";
+
+    const menuOverlay=document.getElementById('menu-overlay'), levelsOverlay=document.getElementById('levels-overlay'),
+          settingsOverlay=document.getElementById('settings-overlay'), creatorsOverlay=document.getElementById('creators-overlay'),
+          gameHud=document.getElementById('game-hud'), recipeHint=document.getElementById('recipe-hint'),
+          levelGrid=document.getElementById('level-grid'), scoreDisplay=document.getElementById('score-display'),
+          volumeSlider=document.getElementById('volume-slider'), volumeValue=document.getElementById('volume-value'),
+          diffNormal=document.getElementById('diff-normal'), diffRelaxed=document.getElementById('diff-relaxed'),
+          hudLevelName=document.getElementById('hud-level-name'), hudTimer=document.getElementById('hud-timer'),
+          btnDone=document.getElementById('btn-done'), btnRecipe=document.getElementById('btn-recipe'),
+          btnUndo=document.getElementById('btn-undo');
+
+    function showOverlay(ov){ [menuOverlay,levelsOverlay,settingsOverlay,creatorsOverlay].forEach(o=>o.classList.add('hidden')); ov.classList.remove('hidden'); ov.classList.add('active'); gameHud.style.display='none'; recipeHint.classList.remove('visible'); recipeHintVisible=false; clearTimer(); }
+    function showMenu(){ gameState=STATE.MENU; showOverlay(menuOverlay); resetGameState(); }
+    function showLevelSelect(){ gameState=STATE.LEVEL_SELECT; showOverlay(levelsOverlay); buildLevelGrid(); scoreDisplay.textContent='⭐ Очки: '+saveDataObj.totalScore; }
+    function showSettings(){ gameState=STATE.SETTINGS; showOverlay(settingsOverlay); volumeSlider.value=saveDataObj.volume; volumeValue.textContent=saveDataObj.volume+'%'; if(saveDataObj.difficulty==='relaxed'){ diffNormal.classList.remove('active'); diffRelaxed.classList.add('active'); }else{ diffNormal.classList.add('active'); diffRelaxed.classList.remove('active'); } }
+    function showCreators(){ gameState=STATE.CREDITS; showOverlay(creatorsOverlay); }
+    function resetGameState(){ amirhanX=GAME_W+100; amirhanTargetX=GAME_W+100; amirhanState='idle'; checkResult=null; carriedIngredient=null; wokContents=[]; availableIngredients=[]; particles=[]; mouseDown=false; tastingText=""; }
+
+    function buildLevelGrid(){
+        levelGrid.innerHTML='';
+        for(let i=1;i<=15;i++){
+            const lvl=levels[i-1], cell=document.createElement('div'); cell.className='level-cell';
+            const unlocked=isLevelUnlocked(i), completed=isLevelCompleted(i);
+            if(completed) cell.classList.add('completed'); else if(unlocked) cell.classList.add('unlocked');
+            cell.innerHTML=`<span class="level-num">${i}</span><span class="level-name">${lvl.name}</span>${!unlocked?'<span class="lock-icon">🔒</span>':''}${completed?'<span class="star-icon">⭐</span>':''}`;
+            if(unlocked) cell.addEventListener('click',()=>startLevel(i));
+            levelGrid.appendChild(cell);
+        }
+    }
+
+    function startLevel(levelId){
+        initAudio(); const lvl=levels[levelId-1]; currentLevel=lvl; gameState=STATE.PLAYING;
+        resetGameState();
+        const allIds=[...lvl.recipe,...lvl.distractors]; shuffleArray(allIds);
+        availableIngredients=[]; const total=allIds.length; const rows=total<=6?1:2; const cols=Math.ceil(total/rows);
+        const startX=GAME_W/2-(cols-1)*85/2; const yBase=90, yStep=90;
+        allIds.forEach((id,idx)=>{
+            const row=Math.floor(idx/cols), col=idx%cols;
+            availableIngredients.push({id,x:startX+col*85,y:yBase+row*yStep,originalX:startX+col*85,originalY:yBase+row*yStep,inWok:false,returning:false,returnProgress:0});
+        });
+        clearTimer(); levelTimer=0; const useTimer=(saveDataObj.difficulty==='normal')&&(lvl.time>0); levelTimeLeft=useTimer?lvl.time:0;
+        if(useTimer) timerInterval=setInterval(()=>{levelTimer+=0.1;levelTimeLeft=Math.max(0,lvl.time-levelTimer);if(levelTimeLeft<=0&&gameState===STATE.PLAYING)triggerCheck();},100);
+        [menuOverlay,levelsOverlay,settingsOverlay,creatorsOverlay].forEach(o=>o.classList.add('hidden'));
+        gameHud.style.display='flex'; hudLevelName.textContent='Уровень '+lvl.id+': '+lvl.name;
+        updateTimerDisplay(); btnDone.style.display='inline-block'; btnRecipe.style.display='inline-block'; btnUndo.style.display='inline-block';
+        ladleX=GAME_W/2; ladleY=GAME_H/2; targetLadleX=GAME_W/2; targetLadleY=GAME_H/2;
+    }
+
+    function clearTimer(){ if(timerInterval){clearInterval(timerInterval);timerInterval=null;} }
+    function updateTimerDisplay(){ if(levelTimeLeft>0){ hudTimer.textContent='⏱ '+Math.ceil(levelTimeLeft)+'с'; hudTimer.style.color=levelTimeLeft<10?'#ff3333':'#ffcc44'; } else hudTimer.textContent=''; }
+    function triggerCheck(){ if(gameState!==STATE.PLAYING)return; clearTimer(); gameState=STATE.CHECKING; amirhanState='walking_in'; amirhanTargetX=GAME_W-160; btnDone.style.display='none'; btnRecipe.style.display='none'; btnUndo.style.display='none'; recipeHint.classList.remove('visible'); recipeHintVisible=false; carriedIngredient=null; mouseDown=false; }
+    function checkDish(){
+        const correct=wokContents.length===currentLevel.recipe.length && wokContents.every((id,idx)=>id===currentLevel.recipe[idx]);
+        checkResult=correct?'success':'fail'; amirhanState=correct?'happy':'sad'; amirhanAnimTimer=0; tastingText="";
+        if(correct){ playSuccess(); const bonus=levelTimeLeft>0?Math.floor(levelTimeLeft*2):20; completeLevel(currentLevel.id,50+bonus); }
+        else playFail();
+    }
+    function undoLastIngredient(){
+        if(gameState!==STATE.PLAYING||wokContents.length===0) return;
+        const lastId=wokContents.pop();
+        const ing=availableIngredients.find(i=>i.inWok&&i.id===lastId);
+        if(ing){ ing.inWok=false; ing.returning=true; ing.returnProgress=0; }
+    }
+    function restartLevel(){ if(currentLevel) startLevel(currentLevel.id); }
+    function returnToLevelSelect(){ clearTimer(); gameState=STATE.LEVEL_SELECT; showLevelSelect(); resetGameState(); }
+    function shuffleArray(arr){ for(let i=arr.length-1;i>0;i--){ const j=Math.floor(Math.random()*(i+1)); [arr[i],arr[j]]=[arr[j],arr[i]]; } }
+
+    function drawBackground(){
+        const grad=ctx.createLinearGradient(0,0,0,GAME_H); grad.addColorStop(0,'#2c1810'); grad.addColorStop(0.3,'#3e2215'); grad.addColorStop(0.6,'#4a2c18'); grad.addColorStop(1,'#1e1008'); ctx.fillStyle=grad; ctx.fillRect(0,0,GAME_W,GAME_H);
+        ctx.fillStyle='#5c3a21'; ctx.fillRect(0,GAME_H-80,GAME_W,80); const wg=ctx.createLinearGradient(0,GAME_H-80,0,GAME_H); wg.addColorStop(0,'#6b4226'); wg.addColorStop(0.5,'#4a2c14'); wg.addColorStop(1,'#3a1e0c'); ctx.fillStyle=wg; ctx.fillRect(0,GAME_H-80,GAME_W,80);
+        ctx.fillStyle='#1a1a1a'; ctx.fillRect(GAME_W/2-120,GAME_H-150,240,70); ctx.fillStyle='#333'; ctx.fillRect(GAME_W/2-110,GAME_H-145,220,55);
+        ctx.fillStyle='#111'; ctx.beginPath(); ctx.arc(GAME_W/2,GAME_H-115,45,0,Math.PI*2); ctx.fill(); ctx.strokeStyle='#444'; ctx.lineWidth=3; ctx.stroke();
+        const fireGrad=ctx.createRadialGradient(GAME_W/2,GAME_H-115,5,GAME_W/2,GAME_H-115,40); fireGrad.addColorStop(0,'rgba(255,140,0,0.5)'); fireGrad.addColorStop(1,'rgba(255,60,0,0)'); ctx.fillStyle=fireGrad; ctx.beginPath(); ctx.arc(GAME_W/2,GAME_H-115,40,0,Math.PI*2); ctx.fill();
+    }
+    function drawWok(){
+        const wx=GAME_W/2,wy=GAME_H-130; const wg=ctx.createLinearGradient(wx-70,wy-20,wx+70,wy+30); wg.addColorStop(0,'#3a3a3a'); wg.addColorStop(0.3,'#1a1a1a'); wg.addColorStop(0.7,'#0d0d0d'); wg.addColorStop(1,'#2a2a2a'); ctx.fillStyle=wg; ctx.beginPath(); ctx.ellipse(wx,wy,85,55,0,Math.PI,0); ctx.fill(); ctx.strokeStyle='#555'; ctx.lineWidth=3; ctx.stroke();
+        ctx.fillStyle='#1a1a1a'; ctx.beginPath(); ctx.ellipse(wx,wy-3,75,45,0,Math.PI,0); ctx.fill(); ctx.strokeStyle='#777'; ctx.lineWidth=4; ctx.beginPath(); ctx.ellipse(wx,wy,85,55,0,0,Math.PI*2); ctx.stroke();
+        const wokIngs=availableIngredients.filter(i=>i.inWok);
+        wokIngs.forEach((ing,i)=>{ const a=(i/Math.max(wokIngs.length,1))*Math.PI; drawIngredientIcon(ing.id,wx+Math.cos(a-Math.PI)*55,wy-8-Math.sin(a)*28,22); });
+        if(wokIngs.length>0||gameState===STATE.PLAYING) for(let i=0;i<3;i++){ const sx=wx-30+i*30+Math.sin(Date.now()/800+i)*15; const sy=wy-55-(Date.now()/1500+i*0.7)%40; ctx.fillStyle=`rgba(255,255,255,${Math.max(0,0.15-((Date.now()/1500+i*0.7)%40)/300)})`; ctx.beginPath(); ctx.arc(sx,sy,6+i*3,0,Math.PI*2); ctx.fill(); }
+    }
+    function drawIngredientIcon(id,x,y,size=28){
+        const ing=INGREDIENTS[id]; if(!ing)return; ctx.fillStyle='rgba(0,0,0,0.3)'; ctx.beginPath(); ctx.arc(x+2,y+2,size/2+2,0,Math.PI*2); ctx.fill();
+        const grad=ctx.createRadialGradient(x-size*0.2,y-size*0.2,size*0.1,x,y,size/2); grad.addColorStop(0,'#ffffff'); grad.addColorStop(0.5,ing.color); grad.addColorStop(1,'#333'); ctx.fillStyle=grad; ctx.beginPath(); ctx.arc(x,y,size/2,0,Math.PI*2); ctx.fill(); ctx.strokeStyle='rgba(255,255,255,0.4)'; ctx.lineWidth=2; ctx.stroke();
+        ctx.fillStyle='#000'; ctx.font=`${size*0.6}px serif`; ctx.textAlign='center'; ctx.textBaseline='middle'; ctx.fillText(ing.emoji,x,y);
+    }
+    function drawAvailableIngredients(){
+        availableIngredients.forEach(ing=>{ if(ing.inWok||carriedIngredient===ing)return; const dx=ing.returning?ing.originalX+(ing.x-ing.originalX)*(1-ing.returnProgress):ing.x; const dy=ing.returning?ing.originalY+(ing.y-ing.originalY)*(1-ing.returnProgress):ing.y;
+            ctx.fillStyle='#e8d5b7'; ctx.beginPath(); ctx.ellipse(dx,dy+18,32,12,0,0,Math.PI*2); ctx.fill(); ctx.strokeStyle='#c4a882'; ctx.lineWidth=2; ctx.stroke();
+            ctx.fillStyle='#f5efe0'; ctx.beginPath(); ctx.ellipse(dx,dy+10,28,16,0,Math.PI,0); ctx.fill(); drawIngredientIcon(ing.id,dx,dy,30); });
+    }
+    function drawLadle(){
+        ctx.save(); ctx.translate(ladleX,ladleY); ctx.fillStyle='#8B7355'; ctx.strokeStyle='#6b5640'; ctx.lineWidth=3; ctx.beginPath(); ctx.moveTo(-8,-35); ctx.lineTo(-5,0); ctx.lineTo(5,0); ctx.lineTo(8,-35); ctx.closePath(); ctx.fill(); ctx.stroke();
+        const cup=ctx.createLinearGradient(-15,8,15,20); cup.addColorStop(0,'#c0c0c0'); cup.addColorStop(0.5,'#e0e0e0'); cup.addColorStop(1,'#808080'); ctx.fillStyle=cup; ctx.beginPath(); ctx.ellipse(0,10,18,14,0,0,Math.PI*2); ctx.fill(); ctx.strokeStyle='#666'; ctx.lineWidth=2; ctx.stroke();
+        ctx.fillStyle='#d0d0d0'; ctx.beginPath(); ctx.ellipse(0,7,13,8,0,0,Math.PI*2); ctx.fill();
+        if(carriedIngredient) drawIngredientIcon(carriedIngredient.id,0,-2,24); ctx.restore();
+    }
+    function drawAmirhan(){
+        if(amirhanX>GAME_W+50&&amirhanState==='idle')return; const ax=amirhanX,ay=GAME_H-200; ctx.save(); ctx.translate(ax,ay);
+        let bounce=0; if(amirhanState==='walking_in'||amirhanState==='walking_out') bounce=Math.sin(Date.now()/120)*8; if(amirhanState==='happy') bounce=Math.abs(Math.sin(Date.now()/150))*20; if(amirhanState==='sad') bounce=Math.sin(Date.now()/300)*4;
+        const by=bounce; ctx.fillStyle='#2c1810'; ctx.fillRect(-12,45+by,10,30); ctx.fillRect(2,45+by,10,30); ctx.fillStyle='#1a1a1a'; ctx.fillRect(-14,72+by,14,8); ctx.fillRect(0,72+by,14,8);
+        ctx.fillStyle='#f5f5f0'; ctx.beginPath(); ctx.roundRect(-18,5+by,36,45,8); ctx.fill(); ctx.strokeStyle='#ddd'; ctx.lineWidth=2; ctx.stroke(); ctx.fillStyle='#c41e3a'; ctx.fillRect(-18,28+by,36,4);
+        ctx.fillStyle='#f5d5c0'; ctx.fillRect(-24,12+by,8,22); ctx.fillRect(16,12+by,8,22); ctx.fillStyle='#f5d5c0'; ctx.beginPath(); ctx.arc(-20,36+by,6,0,Math.PI*2); ctx.fill(); ctx.beginPath(); ctx.arc(20,36+by,6,0,Math.PI*2); ctx.fill();
+        ctx.fillStyle='#f5d5c0'; ctx.beginPath(); ctx.arc(0,-8+by,20,0,Math.PI*2); ctx.fill(); ctx.fillStyle='#000'; ctx.beginPath(); ctx.arc(-7,-12+by,3,0,Math.PI*2); ctx.fill(); ctx.beginPath(); ctx.arc(7,-12+by,3,0,Math.PI*2); ctx.fill();
+        if(amirhanState==='happy'){ ctx.beginPath(); ctx.arc(0,-2+by,6,0,Math.PI); ctx.fill(); } else if(amirhanState==='sad'){ ctx.strokeStyle='#000'; ctx.lineWidth=2; ctx.beginPath(); ctx.arc(0,8+by,6,Math.PI,0); ctx.stroke(); } else{ ctx.fillRect(-5,2+by,10,2); }
+        ctx.fillStyle='#fff'; ctx.beginPath(); ctx.arc(0,-28+by,22,Math.PI,0); ctx.fill(); ctx.fillRect(-22,-28+by,44,12); ctx.fill(); ctx.fillRect(-16,-38+by,32,14); ctx.fill();
+        if(amirhanState==='happy'&&amirhanAnimTimer>0.3) for(let i=0;i<5;i++){ ctx.fillStyle='#ffd700'; ctx.font='16px serif'; ctx.fillText('✨',-30+i*15,-50+Math.sin(Date.now()/200+i)*15); }
+        if(amirhanState==='sad'&&amirhanAnimTimer>0.3){ ctx.fillStyle='#ff4444'; ctx.font='20px serif'; ctx.fillText('✗',25,-30); }
+        // Облачко "пробует"
+        if(amirhanState==='checking'){
+            const bubbleX = 25, bubbleY = -70;
+            ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.ellipse(bubbleX, bubbleY, 50, 22, 0, 0, Math.PI*2); ctx.fill();
+            ctx.strokeStyle = '#333'; ctx.lineWidth = 2; ctx.stroke();
+            ctx.fillStyle = '#000'; ctx.font = 'bold 13px Georgia, serif'; ctx.textAlign = 'center'; ctx.fillText('Пробую...', bubbleX, bubbleY+5);
+            // маленький треугольник
+            ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.moveTo(bubbleX-10, bubbleY+20); ctx.lineTo(bubbleX, bubbleY+35); ctx.lineTo(bubbleX+10, bubbleY+20); ctx.fill();
+        }
+        ctx.restore();
+    }
+    function drawParticles(){ particles=particles.filter(p=>p.life>0); particles.forEach(p=>{ p.life-=0.02; p.x+=p.vx; p.y+=p.vy; p.vy+=0.1; ctx.fillStyle=`rgba(${p.r},${p.g},${p.b},${p.life})`; ctx.beginPath(); ctx.arc(p.x,p.y,p.size*p.life,0,Math.PI*2); ctx.fill(); }); }
+    function spawnParticles(x,y,count,color){ for(let i=0;i<count;i++) particles.push({x,y,vx:(Math.random()-0.5)*8,vy:-Math.random()*6-2,life:1,size:2+Math.random()*4,r:color.r,g:color.g,b:color.b}); }
+    function drawGameOverlay(){
+        if(checkResult==='success'){ ctx.fillStyle='rgba(0,0,0,0.5)'; ctx.fillRect(0,0,GAME_W,GAME_H); ctx.fillStyle='#ffd700'; ctx.font='bold 36px Georgia,serif'; ctx.textAlign='center'; ctx.fillText('🍜 Отлично! Блюдо готово! 🍜',GAME_W/2,GAME_H/2-30); ctx.fillStyle='#fff'; ctx.font='20px Georgia,serif'; ctx.fillText('Нажмите любую кнопку мыши',GAME_W/2,GAME_H/2+55); }
+        else if(checkResult==='fail'){ ctx.fillStyle='rgba(0,0,0,0.6)'; ctx.fillRect(0,0,GAME_W,GAME_H); ctx.fillStyle='#ff4444'; ctx.font='bold 30px Georgia,serif'; ctx.textAlign='center'; ctx.fillText('❌ Неправильный рецепт или порядок!',GAME_W/2,GAME_H/2-20); ctx.fillStyle='#fff'; ctx.font='18px Georgia,serif'; ctx.fillText('Попробуйте снова',GAME_W/2,GAME_H/2+20); ctx.fillText('Нажмите любую кнопку мыши',GAME_W/2,GAME_H/2+50); }
+    }
+    function render(){ ctx.clearRect(0,0,GAME_W,GAME_H); drawBackground(); if(gameState===STATE.PLAYING||gameState===STATE.CHECKING||gameState===STATE.SUCCESS||gameState===STATE.FAIL){ drawWok(); drawAvailableIngredients(); drawLadle(); drawAmirhan(); drawParticles(); drawGameOverlay(); } else { drawWok(); drawAmirhan(); ['rice','egg','shrimp','soy_sauce','chili'].forEach((id,i)=>drawIngredientIcon(id,150+i*160,GAME_H-45,24)); } }
+
+    function update(){
+        ladleX+=(targetLadleX-ladleX)*0.18; ladleY+=(targetLadleY-ladleY)*0.18;
+        if(carriedIngredient){ carriedIngredient.x=ladleX; carriedIngredient.y=ladleY-5; }
+        availableIngredients.forEach(ing=>{ if(ing.returning){ ing.returnProgress+=0.06; if(ing.returnProgress>=1){ ing.returning=false; ing.returnProgress=0; ing.x=ing.originalX; ing.y=ing.originalY; } } });
+        if(amirhanState==='walking_in'){ amirhanX+=(amirhanTargetX-amirhanX)*0.04; if(Math.abs(amirhanX-amirhanTargetX)<2){ amirhanX=amirhanTargetX; amirhanState='checking'; amirhanAnimTimer=0; tastingText="Пробую..."; checkDish(); } }
+        if(amirhanState==='checking'){ amirhanAnimTimer+=0.016; if(amirhanAnimTimer>2.0){ gameState=checkResult==='success'?STATE.SUCCESS:STATE.FAIL; amirhanAnimTimer=0; tastingText=""; } }
+        if(amirhanState==='happy'||amirhanState==='sad') amirhanAnimTimer+=0.016;
+        if(gameState===STATE.PLAYING&&levelTimeLeft>0) updateTimerDisplay();
+    }
+    function gameLoop(){ update(); render(); requestAnimationFrame(gameLoop); }
+
+    function getCanvasPos(e){ const rect=canvas.getBoundingClientRect(); return {x:(e.clientX-rect.left)*GAME_W/rect.width,y:(e.clientY-rect.top)*GAME_H/rect.height}; }
+    function isNearWok(x,y){ const wx=GAME_W/2,wy=GAME_H-130; return ((x-wx)*(x-wx))/(85*85)+((y-wy)*(y-wy))/(55*55)<1.3; }
+    function getIngredientAt(x,y){ for(const ing of availableIngredients){ if(ing.inWok||ing.returning||carriedIngredient===ing)continue; const dx=x-ing.x,dy=y-ing.y; if(Math.sqrt(dx*dx+dy*dy)<30)return ing; } return null; }
+    function dropCarriedIngredient(atX,atY){
+        if(!carriedIngredient) return;
+        if(isNearWok(atX,atY)){
+            carriedIngredient.inWok=true; wokContents.push(carriedIngredient.id);
+            spawnParticles(carriedIngredient.x,carriedIngredient.y,12,{r:255,g:200,b:50});
+            playDrop(); playSizzle(); carriedIngredient=null;
+            if(availableIngredients.every(ing=>ing.inWok)) setTimeout(()=>triggerCheck(),400);
+        } else {
+            carriedIngredient.returning=true; carriedIngredient.returnProgress=0; carriedIngredient=null;
+            playBeep(300,0.08,'square',0.1);
+        }
+    }
+
+    document.addEventListener('mousemove',(e)=>{
+        if(gameState!==STATE.PLAYING&&gameState!==STATE.CHECKING) return;
+        const pos=getCanvasPos(e); targetLadleX=pos.x; targetLadleY=pos.y;
+    });
+    canvas.addEventListener('mousedown',(e)=>{
+        if(e.button!==0)return; initAudio(); mouseDown=true;
+        const pos=getCanvasPos(e);
+        if(gameState===STATE.SUCCESS){ returnToLevelSelect(); return; }
+        if(gameState===STATE.FAIL){ restartLevel(); return; }
+        if(gameState!==STATE.PLAYING)return;
+        const ing=getIngredientAt(pos.x,pos.y);
+        if(ing&&!carriedIngredient){ carriedIngredient=ing; playPickup(); }
+    });
+    document.addEventListener('mouseup',(e)=>{
+        if(e.button!==0)return; mouseDown=false;
+        if(gameState!==STATE.PLAYING||!carriedIngredient)return;
+        const pos=getCanvasPos(e);
+        const rect=canvas.getBoundingClientRect();
+        const inCanvas=e.clientX>=rect.left&&e.clientX<=rect.right&&e.clientY>=rect.top&&e.clientY<=rect.bottom;
+        if(inCanvas) dropCarriedIngredient(pos.x,pos.y);
+        else { if(carriedIngredient){ carriedIngredient.returning=true; carriedIngredient.returnProgress=0; carriedIngredient=null; playBeep(300,0.08,'square',0.1); } }
+    });
+    window.addEventListener('blur',()=>{ if(carriedIngredient){ carriedIngredient.returning=true; carriedIngredient.returnProgress=0; carriedIngredient=null; } mouseDown=false; });
+
+    btnDone.addEventListener('click',()=>{ if(gameState===STATE.PLAYING&&wokContents.length>0)triggerCheck(); });
+    btnRecipe.addEventListener('click',()=>{ if(gameState!==STATE.PLAYING||!currentLevel)return; recipeHintVisible=!recipeHintVisible; if(recipeHintVisible){ const names=currentLevel.recipe.map((id,i)=>`${i+1}. ${INGREDIENTS[id]?.emoji||''} ${INGREDIENTS[id]?.name||id}`).join('  '); recipeHint.textContent='📋 Порядок: '+names; recipeHint.classList.add('visible'); } else recipeHint.classList.remove('visible'); });
+    btnUndo.addEventListener('click',undoLastIngredient);
+    document.getElementById('btn-play').addEventListener('click',showLevelSelect);
+    document.getElementById('btn-settings').addEventListener('click',showSettings);
+    document.getElementById('btn-creators').addEventListener('click',showCreators);
+    document.getElementById('btn-back-menu').addEventListener('click',showMenu);
+    document.getElementById('btn-back-creators').addEventListener('click',showMenu);
+    volumeSlider.addEventListener('input',()=>{ volumeValue.textContent=volumeSlider.value+'%'; });
+    diffNormal.addEventListener('click',()=>{ diffNormal.classList.add('active'); diffRelaxed.classList.remove('active'); });
+    diffRelaxed.addEventListener('click',()=>{ diffRelaxed.classList.add('active'); diffNormal.classList.remove('active'); });
+    document.getElementById('btn-save-settings').addEventListener('click',()=>{ saveDataObj.volume=parseInt(volumeSlider.value); saveDataObj.difficulty=diffNormal.classList.contains('active')?'normal':'relaxed'; audioVolume=saveDataObj.volume/100; if(masterGain)masterGain.gain.value=audioVolume; saveData(saveDataObj); showMenu(); });
+    canvas.width=GAME_W; canvas.height=GAME_H;
+    function resizeCanvas(){ const maxW=Math.min(window.innerWidth*0.95,960),maxH=Math.min(window.innerHeight*0.9,640); const scale=Math.min(maxW/GAME_W,maxH/GAME_H); const container=document.getElementById('game-container'); container.style.width=GAME_W*scale+'px'; container.style.height=GAME_H*scale+'px'; }
+    window.addEventListener('resize',resizeCanvas); resizeCanvas();
+    gameLoop();
+    document.addEventListener('click',initAudio,{once:true});
+})();
+</script>
+</body>
+</html>
